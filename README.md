@@ -5,6 +5,14 @@
 > «Яндекс Телемост» принадлежат их правообладателям. Вход выполняется **только на официальных
 > страницах Яндекса**; приложение не видит и не хранит ваш пароль.
 
+**Unofficial Yandex Telemost desktop client for Linux** — an open-source Electron wrapper around web
+Telemost: messenger chats, video meetings in a window, calendar with Yandex Calendar sync, system tray,
+background mode and Linux notifications. Builds: AppImage / deb / rpm. Not affiliated with Yandex.
+
+Теги / tags: telemost, yandex telemost, телемост, яндекс телемост, telemost desktop, telemost linux,
+телемост линукс, видеовстречи, видеозвонки, чаты, мессенджер, календарь, трей, уведомления, electron,
+react, typescript, appimage, deb, rpm, ubuntu, unofficial client.
+
 Десктоп-приложение для Linux, которое делает из веб-Телемоста полноценную программу: чаты и
 видеовстречи в отдельном окне, системный трей, фоновая работа, системные уведомления Linux,
 календарь и синхронизация с Яндекс Календарём.

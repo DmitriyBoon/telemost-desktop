@@ -43,5 +43,29 @@
     "electron-builder": "^26.18.0",
     "typescript": "~5.7.2",
     "vite": "^6.0.5"
-  }
+  },
+  "keywords": [
+    "telemost",
+    "yandex",
+    "yandex-telemost",
+    "telemost-desktop",
+    "video-conferencing",
+    "video-calls",
+    "messenger",
+    "chat-client",
+    "linux",
+    "electron",
+    "desktop-app",
+    "appimage",
+    "deb",
+    "rpm",
+    "ubuntu",
+    "unofficial-client",
+    "react",
+    "typescript",
+    "vite",
+    "webview",
+    "телемост",
+    "яндекс"
+  ]
 }

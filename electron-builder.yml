@@ -33,7 +33,7 @@ linux:
   desktop:
     entry:
       Comment: Неофициальный клиент Яндекс Телемоста — чаты, календарь и видеовстречи
-      Keywords: telemost;yandex;chat;video;meeting;телемост;яндекс;чат;встреча;
+      Keywords: telemost;yandex;telemost-desktop;chat;video;meeting;conference;messenger;calendar;tray;телемост;яндекс;чат;встреча;видеовстречи;календарь;трей;
       StartupWMClass: telemost-desktop
 rpm:
   depends:
