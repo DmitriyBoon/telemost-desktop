@@ -1,0 +1,46 @@
+appId: com.telemost.desktop
+productName: Телемост
+copyright: Copyright © 2026 Telemost Desktop Contributors — неофициальный клиент
+directories:
+  output: release
+files:
+  - desktop/main.cjs
+  - desktop/preload.cjs
+  - package.json
+extraResources:
+  - from: dist
+    to: app/dist
+  - from: server.mjs
+    to: server.mjs
+  - from: build/icon.png
+    to: icon.png
+asar: true
+npmRebuild: false
+artifactName: Telemost-${version}-${arch}.${ext}
+linux:
+  executableArgs:
+    - --ozone-platform=x11
+  target:
+    - AppImage
+    - deb
+    - rpm
+  maintainer: Telemost Desktop Contributors
+  syncDesktopName: true
+  icon: build/icon.png
+  category: Network
+  description: Неофициальный десктоп-клиент Яндекс Телемоста (чаты и видеовстречи). Не связан с Яндексом.
+  desktop:
+    entry:
+      Comment: Неофициальный клиент Яндекс Телемоста — чаты, календарь и видеовстречи
+      Keywords: telemost;yandex;chat;video;meeting;телемост;яндекс;чат;встреча;
+      StartupWMClass: telemost-desktop
+rpm:
+  depends:
+    - gtk3
+    - nss
+    - alsa-lib
+    - libnotify
+    - libXScrnSaver
+    - libsecret
+  fpm:
+    - --rpm-rpmbuild-define=_build_id_links none

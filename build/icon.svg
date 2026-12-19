@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="tile" x1="64" y1="24" x2="452" y2="492" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#34382A"/>
+      <stop offset=".55" stop-color="#1E2116"/>
+      <stop offset="1" stop-color="#101208"/>
+    </linearGradient>
+    <linearGradient id="rim" x1="96" y1="40" x2="420" y2="470" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FFE873" stop-opacity=".85"/>
+      <stop offset=".45" stop-color="#FFE873" stop-opacity=".12"/>
+      <stop offset="1" stop-color="#FFE873" stop-opacity=".3"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="256" cy="238" r="250" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FFD84D" stop-opacity=".26"/>
+      <stop offset=".6" stop-color="#FFD84D" stop-opacity=".08"/>
+      <stop offset="1" stop-color="#FFD84D" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="gold" x1="256" y1="150" x2="256" y2="372" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FFEE8C"/>
+      <stop offset=".55" stop-color="#FFD84D"/>
+      <stop offset="1" stop-color="#F0BE00"/>
+    </linearGradient>
+    <linearGradient id="live" x1="320" y1="162" x2="344" y2="192" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FF8A50"/>
+      <stop offset="1" stop-color="#E33B2E"/>
+    </linearGradient>
+    <clipPath id="clip"><rect width="512" height="512" rx="116"/></clipPath>
+    <filter id="drop" x="80" y="100" width="380" height="330" filterUnits="userSpaceOnUse">
+      <feDropShadow dx="0" dy="12" stdDeviation="16" flood-color="#000000" flood-opacity=".5"/>
+    </filter>
+  </defs>
+  <g clip-path="url(#clip)">
+    <rect width="512" height="512" fill="url(#tile)"/>
+    <rect width="512" height="512" fill="url(#glow)"/>
+    <ellipse cx="256" cy="34" rx="330" ry="96" fill="#FFFFFF" opacity=".05"/>
+    <g filter="url(#drop)">
+      <path d="M186 158h118c25 0 46 21 46 46v66c0 25-21 46-46 46H186c-25 0-46-21-46-46v-66c0-25 21-46 46-46Z" fill="url(#gold)"/>
+      <path d="m350 214 56-36c10-6 24 1 24 13v102c0 12-14 19-24 13l-56-36v-56Z" fill="url(#gold)"/>
+      <path d="M186 316h96l-50 54c-11 12-30 4-30-12v-28c0-8 6-14 14-14Z" fill="url(#gold)"/>
+    </g>
+    <circle cx="195" cy="237" r="17" fill="#191B10"/>
+    <circle cx="245" cy="237" r="17" fill="#191B10"/>
+    <circle cx="295" cy="237" r="17" fill="#191B10"/>
+    <circle cx="332" cy="176" r="27" fill="#FF5A3C" opacity=".22"/>
+    <circle cx="332" cy="176" r="15" fill="url(#live)"/>
+    <circle cx="327" cy="171" r="4.5" fill="#FFFFFF" opacity=".85"/>
+    <rect x="3" y="3" width="506" height="506" rx="113" fill="none" stroke="url(#rim)" stroke-width="3"/>
+  </g>
+</svg>

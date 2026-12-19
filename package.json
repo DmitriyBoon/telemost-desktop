@@ -1,0 +1,46 @@
+{
+  "name": "telemost-desktop",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Неофициальный десктоп-клиент Яндекс Телемоста для Linux: чаты, календарь и видеовстречи. Не связан с Яндексом.",
+  "author": "Telemost Desktop Contributors",
+  "license": "MIT",
+  "homepage": "https://github.com/DmitriyBoon/telemost-desktop",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/DmitriyBoon/telemost-desktop.git"
+  },
+  "bugs": {
+    "url": "https://github.com/DmitriyBoon/telemost-desktop/issues"
+  },
+  "desktopName": "telemost.desktop",
+  "main": "desktop/main.cjs",
+  "type": "module",
+  "scripts": {
+    "dev": "node server.mjs",
+    "build": "tsc -b && vite build",
+    "desktop": "npm run build && electron .",
+    "dist:linux": "npm run build && electron-builder --linux AppImage deb rpm",
+    "dist:rpm": "npm run build && electron-builder --linux rpm",
+    "test:ui": "playwright test",
+    "test:oauth": "node --test tests/oauth-server.mjs",
+    "test:desktop": "node --test tests/desktop.mjs",
+    "preview": "node server.mjs --production"
+  },
+  "dependencies": {
+    "@fontsource-variable/onest": "^5.2.6",
+    "lucide-react": "^0.468.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^4.3.4",
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0",
+    "typescript": "~5.7.2",
+    "vite": "^6.0.5"
+  }
+}

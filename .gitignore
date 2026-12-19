@@ -1,0 +1,12 @@
+node_modules/
+dist/
+release/
+artifacts/
+test-results/
+playwright-report/
+.data/
+.env
+*.log
+*.tsbuildinfo
+.DS_Store
+.vscode/
