@@ -25,7 +25,8 @@
     "test:ui": "playwright test",
     "test:oauth": "node --test tests/oauth-server.mjs",
     "test:desktop": "node --test tests/desktop.mjs",
-    "preview": "node server.mjs --production"
+    "preview": "node server.mjs --production",
+    "test:launch": "node --test tests/launch.mjs"
   },
   "dependencies": {
     "@fontsource-variable/onest": "^5.2.6",

@@ -1,18 +1,82 @@
 const { app, BrowserWindow, Menu, Notification, Tray, desktopCapturer, dialog, ipcMain, nativeImage, session, shell } = require('electron');
 const { spawn } = require('node:child_process');
+const { existsSync, readFileSync } = require('node:fs');
+const { createServer } = require('node:net');
 const { join } = require('node:path');
 
 if (process.env.TELEMOST_DESKTOP_USER_DATA) app.setPath('userData', process.env.TELEMOST_DESKTOP_USER_DATA);
 
-const port = Number(process.env.TELEMOST_DESKTOP_PORT || 5173);
-const origin = `http://127.0.0.1:${port}`;
+const preferredPort = Number(process.env.TELEMOST_DESKTOP_PORT || 5173);
+let port = preferredPort;
+let origin = `http://127.0.0.1:${port}`;
 let serverProcess;
 let mainWindow;
 let telemostWindow;
 let tray;
 let quitting = false;
+let gpuFailures = 0;
+
+applyLinuxGpuWorkaround();
 
 if (!app.requestSingleInstanceLock()) app.quit();
+
+// AppImage runs from a ro,nosuid FUSE mount, so the setuid sandbox helper cannot
+// execute there; kernels restricting unprivileged userns then deny the namespace
+// fallback and Chromium aborts with "GPU process isn't usable".
+function applyLinuxGpuWorkaround() {
+  if (process.platform !== 'linux') return;
+  const mount = executableMount();
+  const sandboxUnavailable = !mount || mount.options.includes('nosuid') || mount.fstype.startsWith('fuse');
+  if (process.env.TELEMOST_GPU_FALLBACK === '1') {
+    app.commandLine.appendSwitch('disable-gpu-sandbox');
+    app.commandLine.appendSwitch('disable-gpu');
+  } else if (sandboxUnavailable && usernsRestricted()) {
+    app.commandLine.appendSwitch('disable-gpu-sandbox');
+  }
+}
+
+function executableMount() {
+  try {
+    const exe = process.execPath;
+    let best = null;
+    for (const line of readFileSync('/proc/self/mountinfo', 'utf8').split('\n')) {
+      const fields = line.split(' ');
+      const separator = fields.indexOf('-');
+      if (separator < 6) continue;
+      const mountPoint = fields[4].replace(/\\040/g, ' ');
+      const prefix = mountPoint === '/' ? '/' : `${mountPoint}/`;
+      if (!exe.startsWith(prefix)) continue;
+      if (!best || mountPoint.length > best.mountPoint.length) {
+        best = { mountPoint, options: fields[5].split(','), fstype: fields[separator + 1] };
+      }
+    }
+    return best;
+  } catch {
+    return null;
+  }
+}
+
+function usernsRestricted() {
+  try {
+    if (readFileSync('/proc/sys/kernel/unprivileged_userns_clone', 'utf8').trim() === '0') return true;
+  } catch {
+    // sysctl is absent on kernels without the Debian/Ubuntu patch.
+  }
+  try {
+    return readFileSync('/proc/sys/kernel/apparmor_restrict_unprivileged_userns', 'utf8').trim() === '1';
+  } catch {
+    return false;
+  }
+}
+
+app.on('child-process-gone', (_event, details) => {
+  if (details.type !== 'GPU' || (details.reason !== 'launch-failed' && details.reason !== 'crashed')) return;
+  gpuFailures += 1;
+  if (gpuFailures < 2 || process.env.TELEMOST_GPU_FALLBACK === '1') return;
+  process.env.TELEMOST_GPU_FALLBACK = '1';
+  app.relaunch({ args: process.argv.slice(1) });
+  app.exit(0);
+});
 
 ipcMain.handle('telemost:open-external', (_event, url) => {
   if (typeof url === 'string' && url.startsWith('https://')) void shell.openExternal(url);
@@ -173,6 +237,9 @@ function startServer() {
   const projectRoot = join(__dirname, '..');
   const appRoot = app.isPackaged ? join(process.resourcesPath, 'app') : projectRoot;
   const serverPath = app.isPackaged ? join(process.resourcesPath, 'server.mjs') : join(projectRoot, 'server.mjs');
+  if (!existsSync(join(appRoot, 'dist', 'index.html'))) {
+    throw new Error(`Не найдена сборка интерфейса (${join(appRoot, 'dist')}). Выполните npm run build и повторите запуск.`);
+  }
 
   serverProcess = spawn(process.execPath, [serverPath, '--production', '--port', String(port)], {
     cwd: appRoot,
@@ -198,9 +265,9 @@ function startServer() {
 
 async function waitForServer() {
   for (let attempt = 0; attempt < 150; attempt += 1) {
-    if (serverProcess.exitCode !== null) throw new Error('Server exited before startup');
+    if (serverProcess && serverProcess.exitCode !== null) throw new Error('Server exited before startup');
     try {
-      const response = await fetch(`${origin}/api/telemost/status`);
+      const response = await fetch(`${origin}/api/telemost/ping`);
       if (response.ok) return;
     } catch {
       // The local server may still be starting.
@@ -208,6 +275,38 @@ async function waitForServer() {
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
   throw new Error('Server startup timed out');
+}
+
+function probeTelemostServer(candidatePort) {
+  return fetch(`http://127.0.0.1:${candidatePort}/api/telemost/ping`, { signal: AbortSignal.timeout(700) })
+    .then((response) => (response.ok ? response.json() : null))
+    .then((body) => body?.app === 'telemost-desktop')
+    .catch(() => false);
+}
+
+function isPortBusy(candidatePort) {
+  return new Promise((resolve) => {
+    const probe = createServer();
+    probe.once('error', () => resolve(true));
+    probe.listen(candidatePort, '127.0.0.1', () => probe.close(() => resolve(false)));
+  });
+}
+
+function findFreePort() {
+  return new Promise((resolve, reject) => {
+    const probe = createServer();
+    probe.once('error', reject);
+    probe.listen(0, '127.0.0.1', () => {
+      const assigned = probe.address().port;
+      probe.close(() => resolve(assigned));
+    });
+  });
+}
+
+async function resolvePort() {
+  if (await probeTelemostServer(preferredPort)) return { port: preferredPort, reuse: true };
+  if (!(await isPortBusy(preferredPort))) return { port: preferredPort, reuse: false };
+  return { port: await findFreePort(), reuse: false, displaced: true };
 }
 
 function createWindow() {
@@ -232,7 +331,25 @@ function createWindow() {
     },
   });
 
-  mainWindow.once('ready-to-show', () => mainWindow.show());
+  mainWindow.once('ready-to-show', () => {
+    clearTimeout(showFallback);
+    mainWindow.show();
+  });
+  const showFallback = setTimeout(() => {
+    if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.isVisible()) mainWindow.show();
+  }, 7000);
+  mainWindow.on('closed', () => {
+    clearTimeout(showFallback);
+    mainWindow = null;
+  });
+  mainWindow.webContents.on('did-fail-load', (_event, errorCode, errorDescription, _validatedURL, isMainFrame) => {
+    if (!isMainFrame || errorCode === -3) return;
+    showLoadError(errorCode, errorDescription);
+  });
+  mainWindow.webContents.on('render-process-gone', (_event, details) => {
+    if (details.reason === 'clean-exit') return;
+    if (mainWindow && !mainWindow.isDestroyed()) void mainWindow.loadURL(origin);
+  });
   mainWindow.webContents.on('did-attach-webview', (_event, guest) => {
     guest.setBackgroundThrottling(false);
     guest.setWindowOpenHandler(({ url }) => {
@@ -273,13 +390,57 @@ function createWindow() {
   void mainWindow.loadURL(origin);
 }
 
+function showLoadError(errorCode, errorDescription) {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  const retryUrl = JSON.stringify(origin);
+  const html = `<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>Телемост</title><style>
+    :root{color-scheme:light dark}
+    body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f7f7f5;color:#24251f;
+      font:15px/1.55 -apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
+    .card{max-width:520px;padding:36px 40px;background:#fff;border:1px solid #e4e4dc;border-radius:20px;
+      box-shadow:0 18px 48px rgba(30,33,22,.12);text-align:center}
+    h1{margin:0 0 10px;font-size:21px}
+    p{margin:0 0 8px;color:#5c5f52}
+    code{background:#f1f1e9;border-radius:6px;padding:2px 6px;font-size:13px}
+    a{display:inline-block;margin-top:18px;padding:11px 22px;border-radius:12px;background:#fc0;color:#24251f;
+      font-weight:650;text-decoration:none}
+    a:hover{background:#ffd633}
+    @media (prefers-color-scheme:dark){body{background:#14160e;color:#eceee2}.card{background:#1e2116;border-color:#31352a}
+      p{color:#a8ac9c}code{background:#2a2e21}a{color:#24251f}}
+  </style></head><body><div class="card">
+    <h1>Не удалось открыть интерфейс</h1>
+    <p>Локальный сервер не ответил на <code>${origin}</code>.</p>
+    <p>Код ошибки: <code>${errorCode}</code> ${String(errorDescription || '').replace(/[<>&]/g, '')}</p>
+    <p>Повторная попытка через 5 секунд.</p>
+    <a href="${origin}">Повторить сейчас</a>
+  </div><script>setTimeout(() => location.replace(${retryUrl}), 5000);</script></body></html>`;
+  mainWindow.show();
+  void mainWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
+}
+
 app.whenReady().then(async () => {
   try {
-    startServer();
+    const resolved = await resolvePort();
+    port = resolved.port;
+    origin = `http://127.0.0.1:${port}`;
+    if (!resolved.reuse) startServer();
     await waitForServer();
     configureTelemostSession();
     setupTray();
     createWindow();
+    if (resolved.displaced) {
+      // A parent-modal dialog runs a nested GTK loop and freezes the browser UI
+      // thread on Linux, so the warning is delivered as a notification instead.
+      const message = `Порт ${preferredPort} занят другим приложением — сервер запущен на порту ${port}.`;
+      console.warn(message);
+      if (Notification.isSupported()) {
+        new Notification({
+          title: 'Телемост',
+          body: `${message} Для OAuth-входа укажите callback http://127.0.0.1:${port}/api/yandex/callback.`,
+          icon: getIconPath(),
+        }).show();
+      }
+    }
   } catch (error) {
     dialog.showErrorBox('Телемост', error instanceof Error ? error.message : 'Не удалось запустить приложение.');
     app.quit();
@@ -287,7 +448,10 @@ app.whenReady().then(async () => {
 });
 
 app.on('second-instance', () => {
-  if (!mainWindow) return;
+  if (!mainWindow || mainWindow.isDestroyed()) {
+    createWindow();
+    return;
+  }
   if (!mainWindow.isVisible()) mainWindow.show();
   if (mainWindow.isMinimized()) mainWindow.restore();
   mainWindow.focus();

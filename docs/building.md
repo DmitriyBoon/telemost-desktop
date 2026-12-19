@@ -40,6 +40,7 @@ node scripts/render-icons.mjs   # build/icons/icon-<size>.png, public/favicon*, 
 ```bash
 npm run test:ui        # Playwright, 12 сценариев (desktop + mobile)
 npm run test:desktop   # Electron-тест обёртки/gate/встречи/переключения режимов
+npm run test:launch    # регрессия запуска: занятый порт, переиспользование сервера
 npm run test:oauth     # тест OAuth-сервера
 ```
 

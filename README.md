@@ -120,6 +120,7 @@ npm run desktop      # собрать и запустить Electron-окно
 npm run dist:linux   # AppImage + deb + rpm в release/
 npm run test:ui      # UI-тесты (Playwright)
 npm run test:desktop # desktop-тест (Electron)
+npm run test:launch  # регрессия запуска (занятый порт, переиспользование сервера)
 npm run test:oauth   # тест OAuth-сервера
 ```
 

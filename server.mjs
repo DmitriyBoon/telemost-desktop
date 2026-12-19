@@ -294,6 +294,9 @@ async function handleApi(request, response, url) {
       await rm(tokenFile, { force: true });
       return json(response, 200, { connected: false });
     }
+    if (request.method === 'GET' && url.pathname === '/api/telemost/ping') {
+      return json(response, 200, { app: 'telemost-desktop', production, port });
+    }
     if (request.method === 'GET' && url.pathname === '/api/telemost/status') {
       if (!oauthTokens?.accessToken && !process.env.YANDEX_OAUTH_TOKEN?.trim()) return json(response, 200, { connected: false, oauthConfigured: oauthConfigured() });
       const user = await telemostRequest('/users/me');
@@ -434,6 +437,15 @@ const server = createServer(async (request, response) => {
   if (!existsSync(filePath) || statSync(filePath).isDirectory()) filePath = join(root, 'dist', 'index.html');
   response.writeHead(200, { 'Content-Type': mimeTypes[extname(filePath)] || 'application/octet-stream' });
   createReadStream(filePath).pipe(response);
+});
+
+server.on('error', (error) => {
+  if (error.code === 'EADDRINUSE') {
+    console.error(`Порт ${port} уже занят другим процессом. Освободите его или запустите с --port <номер>.`);
+    process.exit(3);
+  }
+  console.error(error);
+  process.exit(1);
 });
 
 server.listen(port, host, () => console.log(`Телемост: http://${host}:${port} (${production ? 'production' : 'development'})`));
