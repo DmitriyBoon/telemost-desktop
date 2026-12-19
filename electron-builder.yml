@@ -20,6 +20,7 @@ artifactName: Telemost-${version}-${arch}.${ext}
 linux:
   executableArgs:
     - --ozone-platform=x11
+    - --no-sandbox
   target:
     - AppImage
     - deb

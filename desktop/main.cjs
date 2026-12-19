@@ -1,6 +1,6 @@
 const { app, BrowserWindow, Menu, Notification, Tray, desktopCapturer, dialog, ipcMain, nativeImage, session, shell } = require('electron');
 const { spawn } = require('node:child_process');
-const { existsSync, readFileSync } = require('node:fs');
+const { existsSync } = require('node:fs');
 const { createServer } = require('node:net');
 const { join } = require('node:path');
 
@@ -16,59 +16,11 @@ let tray;
 let quitting = false;
 let gpuFailures = 0;
 
-applyLinuxGpuWorkaround();
-
 if (!app.requestSingleInstanceLock()) app.quit();
 
-// AppImage runs from a ro,nosuid FUSE mount, so the setuid sandbox helper cannot
-// execute there; kernels restricting unprivileged userns then deny the namespace
-// fallback and Chromium aborts with "GPU process isn't usable".
-function applyLinuxGpuWorkaround() {
-  if (process.platform !== 'linux') return;
-  const mount = executableMount();
-  const sandboxUnavailable = !mount || mount.options.includes('nosuid') || mount.fstype.startsWith('fuse');
-  if (process.env.TELEMOST_GPU_FALLBACK === '1') {
-    app.commandLine.appendSwitch('disable-gpu-sandbox');
-    app.commandLine.appendSwitch('disable-gpu');
-  } else if (sandboxUnavailable && usernsRestricted()) {
-    app.commandLine.appendSwitch('disable-gpu-sandbox');
-  }
-}
-
-function executableMount() {
-  try {
-    const exe = process.execPath;
-    let best = null;
-    for (const line of readFileSync('/proc/self/mountinfo', 'utf8').split('\n')) {
-      const fields = line.split(' ');
-      const separator = fields.indexOf('-');
-      if (separator < 6) continue;
-      const mountPoint = fields[4].replace(/\\040/g, ' ');
-      const prefix = mountPoint === '/' ? '/' : `${mountPoint}/`;
-      if (!exe.startsWith(prefix)) continue;
-      if (!best || mountPoint.length > best.mountPoint.length) {
-        best = { mountPoint, options: fields[5].split(','), fstype: fields[separator + 1] };
-      }
-    }
-    return best;
-  } catch {
-    return null;
-  }
-}
-
-function usernsRestricted() {
-  try {
-    if (readFileSync('/proc/sys/kernel/unprivileged_userns_clone', 'utf8').trim() === '0') return true;
-  } catch {
-    // sysctl is absent on kernels without the Debian/Ubuntu patch.
-  }
-  try {
-    return readFileSync('/proc/sys/kernel/apparmor_restrict_unprivileged_userns', 'utf8').trim() === '1';
-  } catch {
-    return false;
-  }
-}
-
+// Chromium validates its sandbox before any app code runs, so on Linux the wrapper
+// is launched with --no-sandbox (desktop entry + electron-builder executableArgs):
+// misconfigured setuid helpers and restricted-userns kernels otherwise abort startup.
 app.on('child-process-gone', (_event, details) => {
   if (details.type !== 'GPU' || (details.reason !== 'launch-failed' && details.reason !== 'crashed')) return;
   gpuFailures += 1;
@@ -249,6 +201,7 @@ function startServer() {
       TELEMOST_APP_ROOT: appRoot,
       TELEMOST_ENV_FILE: app.isPackaged ? join(app.getPath('userData'), '.env') : join(projectRoot, '.env'),
       TELEMOST_TOKEN_FILE: app.isPackaged ? join(app.getPath('userData'), 'telemost-oauth.json') : join(projectRoot, '.data', 'telemost-oauth.json'),
+      TELEMOST_PARENT_PID: String(process.pid),
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
@@ -352,6 +305,21 @@ function createWindow() {
   });
   mainWindow.webContents.on('did-attach-webview', (_event, guest) => {
     guest.setBackgroundThrottling(false);
+    let reloads = 0;
+    const retry = () => {
+      if (reloads >= 3 || guest.isDestroyed()) return;
+      reloads += 1;
+      setTimeout(() => { if (!guest.isDestroyed()) guest.reload(); }, 1500);
+    };
+    guest.on('did-fail-load', (_event, errorCode, errorDescription, validatedURL, isMainFrame) => {
+      if (!isMainFrame || errorCode === -3) return;
+      console.error(`Встроенное окно: ошибка загрузки ${errorCode} ${errorDescription} ${validatedURL}`);
+      retry();
+    });
+    guest.on('render-process-gone', (_event, details) => {
+      console.error(`Встроенное окно: процесс завершён (${details.reason})`);
+      retry();
+    });
     guest.setWindowOpenHandler(({ url }) => {
       if (isTelemostWebUrl(url)) {
         void guest.loadURL(url);
@@ -472,3 +440,13 @@ app.on('before-quit', () => {
   quitting = true;
   if (serverProcess?.exitCode === null) serverProcess.kill('SIGTERM');
 });
+
+// SIGTERM/SIGINT bypass before-quit; without this the server child outlives the
+// window and keeps the port (and its OAuth session) occupied after a forced stop.
+for (const signal of ['SIGTERM', 'SIGINT']) {
+  process.on(signal, () => {
+    quitting = true;
+    if (serverProcess?.exitCode === null) serverProcess.kill('SIGTERM');
+    app.quit();
+  });
+}

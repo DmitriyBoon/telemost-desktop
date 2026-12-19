@@ -449,3 +449,16 @@ server.on('error', (error) => {
 });
 
 server.listen(port, host, () => console.log(`Телемост: http://${host}:${port} (${production ? 'production' : 'development'})`));
+
+// Never outlive the desktop wrapper: a killed parent must not leave the port and
+// its OAuth session occupied by an orphaned server.
+const parentPid = Number(process.env.TELEMOST_PARENT_PID || 0);
+if (parentPid) {
+  setInterval(() => {
+    try {
+      process.kill(parentPid, 0);
+    } catch {
+      process.exit(0);
+    }
+  }, 5000).unref();
+}
